@@ -10,6 +10,7 @@ import json
 import os
 import smtplib
 import sys
+import time
 from datetime import datetime, timedelta, timezone
 from email.message import EmailMessage
 from pathlib import Path
@@ -19,6 +20,7 @@ import requests
 
 API_URL = "https://api.football-data.org/v4/competitions/SA/matches"
 LEAD = timedelta(hours=2)          # anticipo dell'avviso
+MAX_WAIT = timedelta(minutes=30)   # se il controllo parte in anticipo, attende fino a 30 minuti
 STATE_FILE = Path("state.json")    # ricorda l'ultima partita già notificata
 TZ = ZoneInfo("Europe/Rome")
 EXCLUDED = {"POSTPONED", "CANCELLED", "SUSPENDED"}
@@ -104,7 +106,7 @@ def main() -> int:
         print("Mail di prova inviata.")
         return 0
 
-    if delta > LEAD:
+    if delta > LEAD + MAX_WAIT:
         print("Ancora troppo presto, nessun avviso.")
         return 0
 
@@ -112,6 +114,11 @@ def main() -> int:
     if state.get("last_notified_match_id") == match["id"]:
         print("Avviso già inviato per questa partita.")
         return 0
+
+    if delta > LEAD:
+        wait = (delta - LEAD).total_seconds()
+        print(f"Attendo {wait / 60:.0f} minuti per inviare l'avviso a 2 ore esatte dal calcio d'inizio.")
+        time.sleep(wait)
 
     send_mail(match, kickoff)
     save_state({"last_notified_match_id": match["id"]})
